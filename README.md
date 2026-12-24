@@ -10,6 +10,19 @@ Balay brings together daily planning, wellness tracking, focus tools, learning a
 
 [Download the Android APK](https://github.com/eris-boop/balay-platform/releases/latest) Â· [Getting started](#getting-started) Â· [Deployment guide](balay_rust/deploy/README_DEPLOY_ID.md) Â· [License](LICENSE)
 
+## Arsitektur
+
+Klien Flutter memakai API yang dipilih untuk deployment. Rust core menyediakan logika domain yang dapat digunakan secara lokal.
+
+```mermaid
+flowchart LR
+  C[Flutter mobile and web] --> R[Rust API]
+  C --> P[PHP API]
+  R --> D[(MySQL)]
+  P --> D
+  C --> K[Rust core integration]
+```
+
 ## Features
 
 - Daily notes, calendars and focus sessions
