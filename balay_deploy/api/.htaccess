@@ -1,0 +1,15 @@
+Options -Indexes
+RewriteEngine On
+
+<Files "balay_secret.php">
+    Require all denied
+</Files>
+<Files "schema.php">
+    Require all denied
+</Files>
+<Files "ai_service.php">
+    Require all denied
+</Files>
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(.*)$ index.php?route=$1 [QSA,L]

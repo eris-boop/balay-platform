@@ -1,0 +1,23 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+**/balay_secret.php
+**/local.properties
+**/key.properties
+*.jks
+*.keystore
+*.pem
+*.key
+*.p12
+*.pfx
+# Build and editor files
+**/target/
+**/build/
+**/.dart_tool/
+**/.gradle/
+**/.idea/
+**/.vscode/
+*.iml
+*.log
+*.apk

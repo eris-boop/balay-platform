@@ -1,0 +1,32 @@
+Options -Indexes
+RewriteEngine On
+
+# Serve WebAssembly module with proper MIME type for streaming instantiation
+AddType application/wasm .wasm
+
+# Disable aggressive 7-day cache on app shell & JS bundle so updates show instantly!
+<IfModule mod_headers.c>
+    <FilesMatch "\.(html|js|json)$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+        Header set Pragma "no-cache"
+        Header set Expires "0"
+    </FilesMatch>
+    <FilesMatch "\.wasm$">
+        Header set Content-Type "application/wasm"
+        Header set Cache-Control "public, max-age=86400"
+    </FilesMatch>
+</IfModule>
+
+# Route /api/* to api/index.php
+RewriteRule ^api/(.*)$ api/index.php?route=$1 [QSA,L]
+
+# Deny direct access to PHP secrets
+<Files "balay_secret.php">
+    Require all denied
+</Files>
+<Files "schema.php">
+    Require all denied
+</Files>
+<Files "ai_service.php">
+    Require all denied
+</Files>

@@ -1,0 +1,15 @@
+[Unit]
+Description=Balay Rust API Server (Axum + MySQL + WebSocket)
+After=network.target mysql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/balay
+EnvironmentFile=/opt/balay/.env
+ExecStart=/opt/balay/balay-api-rs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

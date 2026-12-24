@@ -1,0 +1,12 @@
+[package]
+name = "balay-core"
+version.workspace = true
+edition.workspace = true
+description = "Balay high-performance domain engine (GPS filter, nutrition & sugar scorer, recurring calendar, @balay NLP, C FFI)"
+
+[lib]
+name = "balay_core"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }

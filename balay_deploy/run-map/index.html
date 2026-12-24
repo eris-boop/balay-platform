@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Balay Route Map (OpenStreetMap)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #map { width: 100%; height: 100%; background: #1A1829; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    .leaflet-control-attribution { font-size: 9px !important; background: rgba(20,18,34,0.55) !important; color: #ddd !important; border-radius: 6px 0 0 0; }
+    .leaflet-control-attribution a { color: #9F8BFF !important; }
+    .runner-dot {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #46E5A6; border: 3px solid #fff;
+      box-shadow: 0 0 0 8px rgba(70,229,166,0.28), 0 2px 8px rgba(0,0,0,0.4);
+      animation: rpulse 1.6s ease-in-out infinite;
+    }
+    .runner-dot.paused { background: #FFD166; box-shadow: 0 0 0 8px rgba(255,209,102,0.28); animation: none; }
+    .runner-dot.walk { background: #7EC8FF; box-shadow: 0 0 0 8px rgba(126,200,255,0.28); }
+    @keyframes rpulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.18); }
+    }
+    .start-pin {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: #6C5CE7; color: #fff; font-weight: 800; font-size: 11px;
+      display: flex; align-items: center; justify-content: center;
+      border: 2.5px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    }
+    .km-pin {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #171624; color: #FFD166; font-weight: 800; font-size: 10px;
+      display: flex; align-items: center; justify-content: center;
+      border: 2px solid #FFD166; box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+    .hud-empty {
+      position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+      background: rgba(23,22,36,0.88); color: #fff; padding: 6px 14px;
+      border-radius: 999px; font-size: 11px; font-weight: 700; z-index: 999;
+      pointer-events: none; white-space: nowrap; border: 1px solid rgba(255,255,255,0.12);
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="hud-empty" id="hud">Menunggu sinyal GPS...</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const initialLayer = params.get('layer') || 'osm';
+
+  const map = L.map('map', {
+    zoomControl: false,
+    attributionControl: true
+  }).setView([-6.2000, 106.8166], 15);
+
+  const tiles = {
+    osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '© OpenStreetMap'
+    }),
+    voyager: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19, attribution: '© OSM © CARTO'
+    }),
+    dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19, attribution: '© OSM © CARTO'
+    })
+  };
+  let activeTile = tiles[initialLayer] || tiles.osm;
+  activeTile.addTo(map);
+
+  const glowLine = L.polyline([], { color: '#6C5CE7', weight: 10, opacity: 0.35, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+  const routeLine = L.polyline([], { color: '#46E5A6', weight: 4.5, opacity: 0.98, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+  let accCircle = null;
+  let startMarker = null;
+  let runnerMarker = null;
+  let splitMarkers = [];
+  let followMode = true;
+  let lastPtsLen = 0;
+
+  map.on('dragstart', () => { followMode = false; });
+
+  window.setTileLayer = function(name) {
+    const next = tiles[name] || tiles.osm;
+    if (next === activeTile) return;
+    map.removeLayer(activeTile);
+    activeTile = next;
+    activeTile.addTo(map);
+  };
+
+  window.recenter = function() {
+    followMode = true;
+    const pts = routeLine.getLatLngs();
+    if (pts.length >= 2) {
+      map.fitBounds(routeLine.getBounds(), { padding: [36, 36], maxZoom: 18 });
+    } else if (pts.length === 1) {
+      map.setView(pts[0], 17, { animate: true });
+    }
+  };
+
+  window.fitFullRoute = function() {
+    const pts = routeLine.getLatLngs();
+    if (pts.length >= 2) {
+      map.fitBounds(routeLine.getBounds(), { padding: [36, 36], maxZoom: 18 });
+    }
+  };
+
+  window.updateRoute = function(pointsJson, accuracyM, isPaused, mode, splitsJson) {
+    try {
+      const pts = typeof pointsJson === 'string' ? JSON.parse(pointsJson) : (pointsJson || []);
+      const hud = document.getElementById('hud');
+      if (!pts || pts.length === 0) {
+        hud.style.display = 'block';
+        hud.textContent = 'Mulai bergerak di luar ruangan untuk menggambar rute';
+        return;
+      }
+      hud.style.display = 'none';
+
+      glowLine.setLatLngs(pts);
+      routeLine.setLatLngs(pts);
+      routeLine.setStyle({ color: mode === 'walk' ? '#7EC8FF' : '#46E5A6' });
+
+      const first = pts[0];
+      const last = pts[pts.length - 1];
+
+      if (!startMarker) {
+        startMarker = L.marker(first, {
+          icon: L.divIcon({ className: '', html: '<div class="start-pin">S</div>', iconSize: [22, 22], iconAnchor: [11, 11] })
+        }).addTo(map);
+      } else {
+        startMarker.setLatLng(first);
+      }
+
+      const cls = isPaused ? 'runner-dot paused' : (mode === 'walk' ? 'runner-dot walk' : 'runner-dot');
+      const icon = L.divIcon({ className: '', html: '<div class="' + cls + '"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
+      if (!runnerMarker) {
+        runnerMarker = L.marker(last, { icon }).addTo(map);
+      } else {
+        runnerMarker.setLatLng(last);
+        runnerMarker.setIcon(icon);
+      }
+
+      if (accuracyM && accuracyM > 0 && accuracyM < 80) {
+        if (!accCircle) {
+          accCircle = L.circle(last, { radius: accuracyM, color: '#6C5CE7', fillColor: '#6C5CE7', fillOpacity: 0.14, weight: 1 }).addTo(map);
+        } else {
+          accCircle.setLatLng(last);
+          accCircle.setRadius(accuracyM);
+        }
+      }
+
+      // Render km split pins
+      const splits = typeof splitsJson === 'string' ? JSON.parse(splitsJson) : (splitsJson || []);
+      if (splits && splits.length > splitMarkers.length && pts.length >= 2) {
+        for (let i = splitMarkers.length; i < splits.length; i++) {
+          const sp = splits[i];
+          const latlng = (sp.lat && sp.lng) ? [sp.lat, sp.lng] : last;
+          const m = L.marker(latlng, {
+            icon: L.divIcon({ className: '', html: '<div class="km-pin">' + (sp.km || (i + 1)) + '</div>', iconSize: [20, 20], iconAnchor: [10, 10] })
+          }).addTo(map);
+          splitMarkers.push(m);
+        }
+      }
+
+      if (followMode) {
+        if (lastPtsLen === 0) {
+          map.setView(last, 17, { animate: false });
+        } else {
+          map.panTo(last, { animate: true, duration: 0.45 });
+        }
+      }
+      lastPtsLen = pts.length;
+    } catch (_) {}
+  };
+
+  // Support optional URL preview of a past route
+  const previewTrack = params.get('preview');
+  if (previewTrack) {
+    try {
+      window.updateRoute(previewTrack, 5, true, params.get('mode') || 'run', '[]');
+      window.fitFullRoute();
+    } catch (_) {}
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "version": "13.0.0",
+  "build": 13,
+  "apkUrl": "https://humble-lavenderblush-eagle-95.hostingersite.com/downloads/Balay-latest.apk",
+  "apkSizeMb": 53.8,
+  "forceUpdate": false,
+  "releasedAt": "2026-12-24",
+  "changelog": [
+    "GPS Lari & Jalan langsung memakai mesin Rust Native (JNI) di latar belakang + fix batas kecepatan anti-teleport mode Jalan (6 m/s)!",
+    "Rute OpenStreetMap Strava otomatis diringkas dengan Douglas-Peucker Rust (tikungan tajam tetap halus, data jauh lebih hemat) + badge RUST!",
+    "Estimasi nutrisi & peringatan gula WHO instan offline (0 ms!) langsung muncul saat kamu mengetik menu makanan — bisa Simpan Instan tanpa tunggu internet!",
+    "Login & sesi super lancar: tidak lagi auto-logout saat sinyal lemah/timeout, auto-retry jaringan GET, dan username @ otomatis dibersihkan!"
+  ]
+}

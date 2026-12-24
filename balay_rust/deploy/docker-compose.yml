@@ -1,0 +1,14 @@
+services:
+  balay-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: balay-api-rs
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./uploads:/srv/balay/uploads
+      - ./downloads:/srv/balay/downloads

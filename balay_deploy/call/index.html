@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Balay Voice Call</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #141418;
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .orb {
+      width: 120px; height: 120px; border-radius: 50%;
+      background: linear-gradient(135deg, #6C5CE7, #EC93FF);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 40px; font-weight: 800; margin-bottom: 18px;
+      box-shadow: 0 0 0 18px rgba(108,92,231,0.18), 0 0 0 36px rgba(108,92,231,0.08);
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    #status { color: #FFD166; font-weight: 700; margin-top: 6px; font-size: 14px; }
+    #timer { color: rgba(255,255,255,0.7); font-size: 13px; margin-top: 4px; }
+    .controls { display: flex; gap: 16px; margin-top: 32px; }
+    button {
+      border: 0; border-radius: 999px; padding: 14px 22px;
+      font-weight: 800; font-size: 14px; cursor: pointer;
+    }
+    #muteBtn { background: rgba(255,255,255,0.14); color: #fff; }
+    #endBtn { background: #FF5D73; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="orb" id="avatar">B</div>
+  <h2 id="peerName">Balay Call</h2>
+  <div id="status">Menyiapkan suara...</div>
+  <div id="timer">00:00</div>
+  <div class="controls">
+    <button id="muteBtn" onclick="toggleMute()">Mic Aktif</button>
+    <button id="endBtn" onclick="hangup(true)">Akhiri</button>
+  </div>
+  <audio id="remoteAudio" autoplay playsinline></audio>
+
+<script>
+const params = new URLSearchParams(location.search);
+const apiBase = (params.get('api') || (location.origin + '/api')).replace(/\/+$/, '');
+const token = params.get('token') || '';
+const callId = parseInt(params.get('callId') || '0', 10);
+const role = params.get('role') || 'caller'; // caller | callee
+const peerName = params.get('name') || 'Teman';
+
+document.getElementById('peerName').textContent = peerName;
+document.getElementById('avatar').textContent = (peerName.trim()[0] || 'B').toUpperCase();
+
+let pc = null;
+let localStream = null;
+let muted = false;
+let closed = false;
+let lastSigId = 0;
+let pollTimer = null;
+let tickTimer = null;
+let connectedAt = null;
+let pendingCandidates = [];
+let remoteDescSet = false;
+let offerSent = false;
+
+function emit(state, extra) {
+  const payload = Object.assign({ state, callId }, extra || {});
+  try {
+    if (window.BalayCallNative && window.BalayCallNative.postMessage) {
+      window.BalayCallNative.postMessage(JSON.stringify(payload));
+    }
+  } catch (_) {}
+  try {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ balayCall: payload }, '*');
+    }
+  } catch (_) {}
+  if (extra && extra.text) {
+    document.getElementById('status').textContent = extra.text;
+  }
+}
+
+async function apiPost(path, body) {
+  const r = await fetch(apiBase + '/' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+    body: JSON.stringify(body || {})
+  });
+  return await r.json();
+}
+
+async function apiGet(path) {
+  const r = await fetch(apiBase + '/' + path, {
+    headers: { 'Authorization': 'Bearer ' + token }
+  });
+  return await r.json();
+}
+
+function startTimer() {
+  if (tickTimer) return;
+  connectedAt = Date.now();
+  tickTimer = setInterval(() => {
+    const sec = Math.floor((Date.now() - connectedAt) / 1000);
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+    const ss = String(sec % 60).padStart(2, '0');
+    document.getElementById('timer').textContent = mm + ':' + ss;
+  }, 1000);
+}
+
+async function createPC() {
+  pc = new RTCPeerConnection({
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' }
+    ]
+  });
+
+  localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+
+  pc.ontrack = (ev) => {
+    const el = document.getElementById('remoteAudio');
+    el.srcObject = ev.streams[0];
+    el.play().catch(() => {});
+    emit('connected', { text: 'Tersambung • Suara HD' });
+    startTimer();
+  };
+
+  pc.onicecandidate = (ev) => {
+    if (ev.candidate && !closed) {
+      apiPost('calls/signal', { callId, type: 'candidate', payload: ev.candidate }).catch(() => {});
+    }
+  };
+
+  pc.onconnectionstatechange = () => {
+    if (!pc) return;
+    if (pc.connectionState === 'connected') {
+      emit('connected', { text: 'Tersambung • Suara HD' });
+      startTimer();
+    } else if (pc.connectionState === 'failed') {
+      emit('failed', { text: 'Jaringan ketat — coba Wi-Fi atau telepon WhatsApp.' });
+    } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'closed') {
+      emit('ended', { text: 'Panggilan berakhir.' });
+    }
+  };
+}
+
+async function flushCandidates() {
+  while (pendingCandidates.length > 0 && pc && remoteDescSet) {
+    const c = pendingCandidates.shift();
+    try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (_) {}
+  }
+}
+
+async function pollLoop() {
+  if (closed || !callId) return;
+  try {
+    const res = await apiGet(`calls/poll?callId=${callId}&afterId=${lastSigId}`);
+    if (!res || !res.ok) return;
+    if (res.status === 'rejected' || res.status === 'ended' || res.status === 'missed') {
+      emit('ended', { status: res.status, text: res.status === 'rejected' ? 'Panggilan ditolak.' : 'Panggilan berakhir.' });
+      hangup(false);
+      return;
+    }
+    if (role === 'caller' && res.status === 'accepted' && !offerSent && pc) {
+      offerSent = true;
+      emit('connecting', { text: 'Menghubungkan suara...' });
+      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      await pc.setLocalDescription(offer);
+      await apiPost('calls/signal', { callId, type: 'offer', payload: offer });
+    }
+    for (const s of (res.signals || [])) {
+      lastSigId = Math.max(lastSigId, s.id);
+      if (s.type === 'offer' && role === 'callee') {
+        await pc.setRemoteDescription(new RTCSessionDescription(s.payload));
+        remoteDescSet = true;
+        await flushCandidates();
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        await apiPost('calls/signal', { callId, type: 'answer', payload: ans });
+        emit('connecting', { text: 'Menghubungkan suara...' });
+      } else if (s.type === 'answer' && role === 'caller') {
+        await pc.setRemoteDescription(new RTCSessionDescription(s.payload));
+        remoteDescSet = true;
+        await flushCandidates();
+      } else if (s.type === 'candidate') {
+        if (remoteDescSet) {
+          try { await pc.addIceCandidate(new RTCIceCandidate(s.payload)); } catch (_) {}
+        } else {
+          pendingCandidates.push(s.payload);
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+window.toggleMute = function() {
+  muted = !muted;
+  if (localStream) localStream.getAudioTracks().forEach(t => t.enabled = !muted);
+  document.getElementById('muteBtn').textContent = muted ? 'Mic Mati' : 'Mic Aktif';
+  emit('mute', { muted });
+  return muted;
+};
+
+window.hangup = function(notifyServer) {
+  if (closed) return;
+  closed = true;
+  if (pollTimer) clearInterval(pollTimer);
+  if (tickTimer) clearInterval(tickTimer);
+  if (notifyServer && callId) {
+    apiPost('calls/end', { callId }).catch(() => {});
+  }
+  if (localStream) localStream.getTracks().forEach(t => t.stop());
+  if (pc) { try { pc.close(); } catch (_) {} pc = null; }
+  emit('ended', { text: 'Panggilan berakhir.' });
+};
+
+(async () => {
+  try {
+    if (!token || !callId) {
+      emit('failed', { text: 'Parameter panggilan tidak lengkap.' });
+      return;
+    }
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    // Simple RMS voice level meter for live Flutter waveform animation!
+    try {
+      const actx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = actx.createMediaStreamSource(localStream);
+      const analyser = actx.createAnalyser();
+      analyser.fftSize = 64;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      setInterval(() => {
+        if (closed) return;
+        analyser.getByteFrequencyData(data);
+        const avg = data.reduce((a, b) => a + b, 0) / data.length / 255;
+        emit('level', { level: Number(avg.toFixed(2)) });
+      }, 180);
+    } catch (_) {}
+
+    await createPC();
+    if (role === 'callee') {
+      await apiPost('calls/answer', { callId }).catch(() => {});
+      emit('connecting', { text: 'Menunggu suara...' });
+    } else {
+      emit('ringing', { text: 'Berdering di HP teman...' });
+    }
+    await pollLoop();
+    pollTimer = setInterval(pollLoop, 800);
+  } catch (err) {
+    emit('failed', { text: 'Izin mikrofon diperlukan: ' + (err.message || err) });
+  }
+})();
+
+window.addEventListener('beforeunload', () => {
+  if (!closed && callId && token) {
+    try {
+      fetch(apiBase + '/calls/end', {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify({ callId })
+      }).catch(() => {});
+    } catch (_) {}
+  }
+});
+</script>
+</body>
+</html>
