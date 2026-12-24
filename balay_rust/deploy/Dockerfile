@@ -1,10 +1,10 @@
-FROM rust:1.85-slim-bookworm AS builder
+FROM rust:stable-slim-bookworm AS builder
 WORKDIR /app
 RUN apt-get update && apt-get install -y pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
 COPY crates/balay-core ./crates/balay-core
 COPY crates/balay-api-rs ./crates/balay-api-rs
-RUN cargo build --release --bin balay-api-rs
+RUN cargo build --locked --release --bin balay-api-rs
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y ca-certificates libssl3 && rm -rf /var/lib/apt/lists/*

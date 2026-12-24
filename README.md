@@ -8,7 +8,7 @@
 
 Balay brings together daily planning, wellness tracking, focus tools, learning activities and chat in a Flutter client. The repository includes a Rust API and reusable core library, plus a PHP API and a prebuilt web deployment.
 
-[Download the Android APK](https://github.com/eris-boop/balay-platform/releases/latest) · [Getting started](#getting-started) · [Deployment guide](balay_rust/deploy/README_DEPLOY_ID.md) · [License](LICENSE)
+[Download the Android APK](https://github.com/eris-boop/balay-platform/releases/latest) Â· [Getting started](#getting-started) Â· [Deployment guide](balay_rust/deploy/README_DEPLOY_ID.md) Â· [License](LICENSE)
 
 ## Features
 
@@ -35,6 +35,15 @@ Balay brings together daily planning, wellness tracking, focus tools, learning a
 | `kikoday/` | Flutter Android and web client, UI and widget tests |
 | `balay_rust/` | Rust workspace with the API service and reusable core |
 | `balay_deploy/` | Flutter web build and PHP API deployment files |
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [API overview](docs/api.md)
+- [Configuration reference](docs/configuration.md)
+- [Deployment guide](balay_rust/deploy/README_DEPLOY_ID.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## Getting started
 
