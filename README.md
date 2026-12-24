@@ -1,6 +1,32 @@
 # Balay
 
-A productivity and wellness application with a Flutter client, a Rust API and core library, and a PHP/web deployment.
+**A cross-platform productivity and wellness app built with Flutter, Rust and PHP.**
+
+[![MIT License](https://img.shields.io/github/license/eris-boop/balay-platform)](LICENSE)
+[![Checks](https://github.com/eris-boop/balay-platform/actions/workflows/checks.yml/badge.svg)](https://github.com/eris-boop/balay-platform/actions/workflows/checks.yml)
+[![Latest release](https://img.shields.io/github/v/release/eris-boop/balay-platform)](https://github.com/eris-boop/balay-platform/releases/latest)
+
+Balay brings together daily planning, wellness tracking, focus tools, learning activities and chat in a Flutter client. The repository includes a Rust API and reusable core library, plus a PHP API and a prebuilt web deployment.
+
+[Download the Android APK](https://github.com/eris-boop/balay-platform/releases/latest) · [Getting started](#getting-started) · [Deployment guide](balay_rust/deploy/README_DEPLOY_ID.md) · [License](LICENSE)
+
+## Features
+
+- Daily notes, calendars and focus sessions
+- Wellness, hydration and running tracking
+- Learning activities and progress views
+- Chat and AI coach integrations
+- Flutter Android and web clients with server-side API options
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Client | Flutter, Dart |
+| API and core | Rust, Axum, MySQL, WebAssembly |
+| Web deployment | Flutter web, PHP, Apache |
+| Deployment | Docker Compose, Nginx, systemd |
+
 
 ## Project layout
 
@@ -48,3 +74,7 @@ Keep database credentials, AI API keys, signing keys and real environment files 
 ## Development
 
 Run Flutter tests with `flutter test` in `kikoday/` and Rust tests with `cargo test --workspace` in `balay_rust/`. Contributions can be proposed through pull requests.
+
+## License
+
+Balay is available under the [MIT License](LICENSE). Third-party components and assets remain subject to their respective licenses.
